@@ -1,0 +1,89 @@
+do
+    local UIS = PC.UIS
+    local RS = PC.RS
+    local LP = PC.LP
+    local cfg = PC.cfg
+    local T = PC.T
+    local toast = PC.toast
+
+    local aimRay = RaycastParams.new()
+    aimRay.FilterType = Enum.RaycastFilterType.Exclude
+    aimRay.IgnoreWater = true
+
+    PC.mkHeader(PC.pgAim, 4, "AIMBOT")
+    PC.btnAimEnable = PC.mkBtn(PC.pgAim, 32, 1, 0, "AIMBOT: OFF", false)
+    PC.btnAimVis = PC.mkBtn(PC.pgAim, 62, 1, 0, "VISIBLE CHECK: ON", true)
+    PC.btnAimTeam = PC.mkBtn(PC.pgAim, 92, 1, 0, "TEAM CHECK: ON", true)
+
+    local cam = workspace.CurrentCamera
+
+    local function pickTarget()
+        local best, bs = nil, math.huge
+        local cx, cy = cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * 0.5
+        for _, p in ipairs(PC.Players:GetPlayers()) do
+            if p ~= LP then
+                if not (cfg.aimTeamCheck and p.Team == LP.Team) then
+                    local c = p.Character
+                    local hum = c and c:FindFirstChildOfClass("Humanoid")
+                    local head = c and c:FindFirstChild("Head")
+                    if hum and hum.Health > 0 and head then
+                        local sp, vis = cam:WorldToViewportPoint(head.Position)
+                        if vis and sp.Z > 0 then
+                            local fd = (Vector2.new(cx, cy) - Vector2.new(sp.X, sp.Y)).Magnitude
+                            if fd <= cfg.aimFov and fd < bs then
+                                local blocked = false
+                                if cfg.aimVisible then
+                                    aimRay.FilterDescendantsInstances = { LP.Character, cam }
+                                    local hit = workspace:Raycast(cam.CFrame.Position, head.Position - cam.CFrame.Position, aimRay)
+                                    if hit and not hit.Instance:IsDescendantOf(c) then
+                                        blocked = true
+                                    end
+                                end
+                                if not blocked then
+                                    bs = fd
+                                    best = head
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        return best
+    end
+
+    RS:BindToRenderStep("nexusAimbot", Enum.RenderPriority.Camera.Value + 1, function()
+        if not cfg.aimEnabled then return end
+        local t = pickTarget()
+        if not t then return end
+        cam.CFrame = CFrame.new(cam.CFrame.Position, t.Position)
+    end)
+
+    PC.btnAimEnable.MouseButton1Click:Connect(function()
+        cfg.aimEnabled = not cfg.aimEnabled
+        PC.btnAimEnable.Text = cfg.aimEnabled and "AIMBOT: ON" or "AIMBOT: OFF"
+        PC.btnAimEnable.BackgroundColor3 = cfg.aimEnabled and T.accent or T.panel2
+        PC.btnAimEnable.TextColor3 = cfg.aimEnabled and T.bg or T.text
+        toast("Aimbot " .. (cfg.aimEnabled and "ON" or "OFF"), cfg.aimEnabled and T.ok or T.warn)
+    end)
+
+    PC.btnAimVis.MouseButton1Click:Connect(function()
+        cfg.aimVisible = not cfg.aimVisible
+        PC.btnAimVis.Text = "VISIBLE CHECK: " .. (cfg.aimVisible and "ON" or "OFF")
+        PC.btnAimVis.BackgroundColor3 = cfg.aimVisible and T.accent or T.panel2
+        PC.btnAimVis.TextColor3 = cfg.aimVisible and T.bg or T.text
+    end)
+
+    PC.btnAimTeam.MouseButton1Click:Connect(function()
+        cfg.aimTeamCheck = not cfg.aimTeamCheck
+        PC.btnAimTeam.Text = "TEAM CHECK: " .. (cfg.aimTeamCheck and "ON" or "OFF")
+        PC.btnAimTeam.BackgroundColor3 = cfg.aimTeamCheck and T.accent or T.panel2
+        PC.btnAimTeam.TextColor3 = cfg.aimTeamCheck and T.bg or T.text
+    end)
+
+    if cfg.aimEnabled then
+        PC.btnAimEnable.Text = "AIMBOT: ON"
+        PC.btnAimEnable.BackgroundColor3 = T.accent
+        PC.btnAimEnable.TextColor3 = T.bg
+    end
+end
